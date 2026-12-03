@@ -10,7 +10,7 @@ context=$(mktemp -d "$server/.docker-build.XXXXXX")
 trap 'rm -rf "$work" "$context"' EXIT
 mkdir -p "$work/project/addons/colyseus"
 project=$work/project
-cp -R "$root"/art "$root"/fonts "$root"/maps "$root"/config "$root"/multiplayer "$root"/src "$project/"
+cp -R "$root"/art "$root"/fonts "$root"/maps "$root"/config "$root"/multiplayer "$root"/src "$root"/ui "$root"/tools "$project/"
 cp "$root"/project.godot "$root"/main.tscn "$root"/icon.svg "$root"/icon.svg.import "$root"/*.gd "$root"/*.gd.uid "$project/"
 cp "$root"/addons/colyseus/colyseus.gd "$project/addons/colyseus/"
 (cd "$root/addons/colyseus" && shasum -a 256 -c SHA256SUMS)
