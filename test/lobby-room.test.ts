@@ -69,3 +69,17 @@ test('a pruned request id cannot create another operation', async () => {
   assert.equal(calls, 257);
   assert.equal(ctx.messages.at(-2)?.data.code, 'request_conflict');
 });
+
+test('retired request ids are bounded while existing replays still work', async () => {
+  let calls = 0;
+  const ctx = setup(async () => { calls++; return { code: 'server_full' }; });
+  for (let i = 0; i < 256 + 4096; i++) await ctx.request(`id-${i}`);
+  await ctx.request('new-id');
+  assert.equal(ctx.messages.at(-2)?.data.code, 'busy');
+  assert.equal(calls, 256 + 4096);
+  await ctx.request('id-0');
+  assert.equal(ctx.messages.at(-2)?.data.code, 'request_conflict');
+  await ctx.request('id-4351');
+  assert.equal(ctx.messages.at(-2)?.data.code, 'server_full');
+  assert.equal(calls, 256 + 4096);
+});

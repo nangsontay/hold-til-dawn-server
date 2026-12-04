@@ -87,6 +87,10 @@ export function lobbyRoom(manager: WorkerManager) {
           this.reply(client, requestId, { code: 'request_conflict' });
           return;
         }
+        if (session.retired.size >= 4096) {
+          this.reply(client, requestId, { code: 'busy' });
+          return;
+        }
         if (session.requests.size >= 256) {
           for (const [id, old] of session.requests) {
             if (old.settled && !old.pending) { session.requests.delete(id); session.retired.add(id); break; }
