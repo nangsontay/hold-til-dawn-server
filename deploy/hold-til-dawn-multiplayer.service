@@ -13,6 +13,10 @@ Restart=on-failure
 RestartSec=1s
 TimeoutStopSec=20s
 NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/hold-til-dawn/workers
 UMask=0077
 
 [Install]

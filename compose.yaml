@@ -16,6 +16,10 @@ services:
     image: ${HTD_IMAGE:?Set HTD_IMAGE in .env}
     platform: linux/amd64
     init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
     depends_on:
       init: {condition: service_completed_successfully}
     environment:

@@ -3,6 +3,9 @@ set -eu
 [ "$#" = 1 ] || { echo 'Usage: deploy/build-docker.sh IMAGE:TAG' >&2; exit 2; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
 server=$root/multiplayer-server
+worker_content=$(sed -n 's/^const CONTENT := "\([^"]*\)"$/\1/p' "$root/match-worker.gd")
+server_content=$(sed -n "s/^export const CONTENT = '\([^']*\)';$/\1/p" "$server/src/compatibility.ts")
+[ -n "$worker_content" ] && [ "$worker_content" = "$server_content" ] || { echo 'Worker and directory content versions differ' >&2; exit 1; }
 godot=${GODOT_BIN:-godot}
 [ "$("$godot" --version)" = '4.7.2.stable.official.ed1daf0bf' ] || { echo 'Godot 4.7.2 stable official ed1daf0bf required' >&2; exit 1; }
 work=$(mktemp -d "${TMPDIR:-/tmp}/htd-docker.XXXXXX")

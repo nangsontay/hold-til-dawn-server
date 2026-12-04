@@ -5,7 +5,7 @@ import { integer, isObject, token } from './config.js';
 import { type Operation, type Reply, type WorkerManager } from './worker-manager.js';
 
 type Directory = ReturnType<WorkerManager['directory']>;
-type Request = { operation: Operation; pending?: Promise<Reply>; terminal?: Reply };
+type Request = { operation: Operation; pending?: Promise<Reply>; terminal?: Reply; settled?: boolean };
 type Session = { identity: string; requests: Map<string, Request> };
 const errorMessages = new Map([
   ['server_full', 'Server full'], ['server_draining', 'Server maintenance'], ['full', 'Room full'], ['room_started', 'Room is in progress'],
@@ -41,8 +41,9 @@ export function lobbyRoom(manager: WorkerManager) {
     }
 
     onLeave(client: Client) {
-      for (const { operation } of this.sessions.get(client)?.requests.values() ?? []) {
+      for (const { operation, settled, terminal } of this.sessions.get(client)?.requests.values() ?? []) {
         operation.onRoomStarted = undefined;
+        if (!settled && !terminal) manager.cancel(operation);
       }
       this.sessions.delete(client);
     }
@@ -69,18 +70,24 @@ export function lobbyRoom(manager: WorkerManager) {
         this.reply(client, requestId, { code: 'client_incompatible' });
         return;
       }
-      const fullName = isObject(data) && typeof data.name === 'string' ? data.name.trim() : '';
+      const rawName = isObject(data) && typeof data.name === 'string' ? data.name : '';
+      const fullName = rawName.trim();
       const characters = [...fullName];
       const name = characters.slice(0, 16).join('');
       const roomId = !creator && isObject(data) && token(data.roomId) ? data.roomId : undefined;
       const role = isObject(data) ? data.role : undefined;
-      if (!requestId || !name || characters.length > 64 || /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(fullName) ||
+      if (!requestId || !name || characters.length > 64 || /[\u0000-\u001f\u007f\ud800-\udfff\u200b\u200e\u200f\ufeff\u202a-\u202e\u2066-\u2069]/u.test(rawName) ||
           !integer(role, 0, 2) || (!creator && !roomId)) {
         this.reply(client, requestId, { code: 'invalid_request' });
         return;
       }
       let request = session.requests.get(requestId);
       if (!request) {
+        if (session.requests.size >= 256) {
+          for (const [id, old] of session.requests) {
+            if (old.settled && !old.pending) { session.requests.delete(id); break; }
+          }
+        }
         if (session.requests.size >= 256) {
           this.reply(client, requestId, { code: 'busy' });
           return;
@@ -105,6 +112,7 @@ export function lobbyRoom(manager: WorkerManager) {
         manager.admit(operation, creator).catch(() => ({ code: 'unavailable' }));
       const result = await request.pending;
       request.pending = undefined;
+      request.settled = true;
       if (operation.cancelled || !retry && request.terminal?.code === 'room_started') return;
       if (!result.ticket) request.terminal = result;
       if (this.sessions.get(client) === session) this.reply(client, requestId, result);

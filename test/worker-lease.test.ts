@@ -36,3 +36,20 @@ test('invalid worker leases are preserved and slots recover', () => {
     }
   }
 });
+
+test('unregistered leased workers are closed after recovery grace', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'htd-lease-'));
+  try {
+    const key = join(dir, 'key');
+    writeFileSync(key, 'a'.repeat(64), { mode: 0o600 });
+    const config = readConfig({ WORKER_EXECUTABLE: process.execPath, WORKER_STATE_DIR: dir, ADMISSION_SECRET_FILE: key });
+    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', launchDeadline: 1, creatorExpiry: 2 });
+    const manager = new WorkerManager(config, async () => ({ busy: true, pid: 12345 }));
+    const internal = manager as unknown as { slots: { stopAt?: number }[]; recoverUntil: number; tickSlot: (slot: unknown) => Promise<void> };
+    internal.recoverUntil = performance.now() - 1;
+    await internal.tickSlot(internal.slots[0]);
+    assert.notEqual(internal.slots[0].stopAt, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

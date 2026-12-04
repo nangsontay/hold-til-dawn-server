@@ -30,7 +30,7 @@ type Probe = { lease?: Lease; at: number; result?: Owner; pending?: Promise<Owne
 type Slot = {
   port: Port; status: 'recovering' | 'free' | 'starting' | 'owned'; lease?: Lease; pid?: number;
   control?: Control; snapshot?: Projection; sequence: number; lastReport: number; reportAt?: number;
-  stopAt?: number; closedLease?: Lease; probe?: Probe; reservations: Map<string, Reservation>;
+  stopAt?: number; recoverAt?: number; closedLease?: Lease; probe?: Probe; reservations: Map<string, Reservation>;
 };
 
 export class WorkerManager extends EventEmitter {
@@ -227,6 +227,7 @@ export class WorkerManager extends EventEmitter {
       if (slot?.control === control) {
         slot.control = undefined;
         slot.status = 'recovering';
+        slot.recoverAt = performance.now() + recoverMs;
         this.invalidate(slot);
         this.publish();
       }
@@ -289,7 +290,9 @@ export class WorkerManager extends EventEmitter {
     if (lease && slot.stopAt === undefined && (
       (this.online(slot) && !slot.snapshot?.creatorAdmitted && slot.snapshot?.pending === 0 &&
           (slot.reportAt ?? 0) >= lease.creatorExpiry) ||
-      (slot.status === 'starting' && now >= lease.launchDeadline)
+      (slot.status === 'starting' && now >= lease.launchDeadline) ||
+      (slot.status === 'recovering' && !slot.control && owner !== 'unknown' && owner.busy && !!owner.pid &&
+        performance.now() >= Math.max(this.recoverUntil, slot.recoverAt ?? 0) && now >= lease.launchDeadline)
     )) this.closeSlot(slot);
     if (owner === 'unknown') return;
     if (slot.status === 'free') {

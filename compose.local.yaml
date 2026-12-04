@@ -3,5 +3,6 @@ services:
     environment:
       WORKER_HOST: 127.0.0.1
       LOBBY_URL: !reset null
-    ports:
+    ports: !override
       - "127.0.0.1:2567:2567"
+      - "127.0.0.1:7778-7780:7778-7780/udp"

@@ -51,7 +51,9 @@ async function main() {
 
 try {
   await main();
-} catch {
-  console.error('Could not start multiplayer directory. Check listener and worker configuration.');
+} catch (error) {
+  const safe = error instanceof Error && /^(Invalid [A-Z_]+(?: or missing public WSS configuration)?|Cannot read worker lease)$/.test(error.message);
+  console.error('%s: %s', error instanceof Error && /^[A-Za-z]+Error$/.test(error.name) ? error.name : 'Error',
+    safe && error instanceof Error ? error.message : 'Could not start multiplayer directory');
   process.exit(1);
 }
