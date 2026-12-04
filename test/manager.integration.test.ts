@@ -266,7 +266,7 @@ test('a slow failing ownership probe publishes degraded readiness without destro
   }
 });
 
-test('directory with real Colyseus connections and Godot workers', { timeout: 145000 }, async t => {
+test('directory with real Colyseus connections and Godot workers', { timeout: 210000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'htd-phase3-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const keyPath = join(temp, 'host-key');

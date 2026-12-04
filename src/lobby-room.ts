@@ -6,7 +6,7 @@ import { type Operation, type Reply, type WorkerManager } from './worker-manager
 
 type Directory = ReturnType<WorkerManager['directory']>;
 type Request = { operation: Operation; pending?: Promise<Reply>; terminal?: Reply; settled?: boolean };
-type Session = { identity: string; requests: Map<string, Request> };
+type Session = { identity: string; requests: Map<string, Request>; retired: Set<string> };
 const errorMessages = new Map([
   ['server_full', 'Server full'], ['server_draining', 'Server maintenance'], ['full', 'Room full'], ['room_started', 'Room is in progress'],
   ['room_not_found', 'Room is no longer available'], ['recovering', 'Room directory is recovering'],
@@ -36,14 +36,14 @@ export function lobbyRoom(manager: WorkerManager) {
     }
 
     onJoin(client: Client) {
-      this.sessions.set(client, { identity: randomUUID(), requests: new Map() });
+      this.sessions.set(client, { identity: randomUUID(), requests: new Map(), retired: new Set() });
       client.send('rooms', manager.directory());
     }
 
     onLeave(client: Client) {
-      for (const { operation, settled, terminal } of this.sessions.get(client)?.requests.values() ?? []) {
+      for (const { operation, pending } of this.sessions.get(client)?.requests.values() ?? []) {
         operation.onRoomStarted = undefined;
-        if (!settled && !terminal) manager.cancel(operation);
+        if (pending) manager.cancel(operation);
       }
       this.sessions.delete(client);
     }
@@ -76,16 +76,20 @@ export function lobbyRoom(manager: WorkerManager) {
       const name = characters.slice(0, 16).join('');
       const roomId = !creator && isObject(data) && token(data.roomId) ? data.roomId : undefined;
       const role = isObject(data) ? data.role : undefined;
-      if (!requestId || !name || characters.length > 64 || /[\u0000-\u001f\u007f\ud800-\udfff\u200b\u200e\u200f\ufeff\u202a-\u202e\u2066-\u2069]/u.test(rawName) ||
+      if (!requestId || !name || characters.length > 64 || /[\u0000-\u001f\u007f\u061c\ud800-\udfff\u200b\u200e\u200f\ufeff\u202a-\u202e\u2060\u2066-\u2069]/u.test(fullName) ||
           !integer(role, 0, 2) || (!creator && !roomId)) {
         this.reply(client, requestId, { code: 'invalid_request' });
         return;
       }
       let request = session.requests.get(requestId);
       if (!request) {
+        if (session.retired.has(requestId)) {
+          this.reply(client, requestId, { code: 'request_conflict' });
+          return;
+        }
         if (session.requests.size >= 256) {
           for (const [id, old] of session.requests) {
-            if (old.settled && !old.pending) { session.requests.delete(id); break; }
+            if (old.settled && !old.pending) { session.requests.delete(id); session.retired.add(id); break; }
           }
         }
         if (session.requests.size >= 256) {

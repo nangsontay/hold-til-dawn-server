@@ -19,10 +19,11 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:mode=0700,uid=1000,gid=1000"]
     depends_on:
       init: {condition: service_completed_successfully}
     environment:
+      XDG_DATA_HOME: /tmp
       WORKER_HOST: ${GAME_HOST:?Set GAME_HOST in .env}
       LOBBY_URL: wss://${GAME_HOST:?Set GAME_HOST in .env}
     volumes:

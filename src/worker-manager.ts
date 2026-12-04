@@ -9,6 +9,7 @@ import { Control, heartbeatMs, sign } from './worker-control.js';
 import { type Lease, type Owner, ownership, readLease, startWorker, stopWorker, udpIsFree, writeLease } from './worker-process.js';
 
 const recoverMs = 2000;
+const workerRecoverMs = 7000;
 const startupMs = 6000;
 const requestMs = 2000;
 const states = ['waiting', 'playing', 'timeout', 'result'];
@@ -30,7 +31,7 @@ type Probe = { lease?: Lease; at: number; result?: Owner; pending?: Promise<Owne
 type Slot = {
   port: Port; status: 'recovering' | 'free' | 'starting' | 'owned'; lease?: Lease; pid?: number;
   control?: Control; snapshot?: Projection; sequence: number; lastReport: number; reportAt?: number;
-  stopAt?: number; recoverAt?: number; closedLease?: Lease; probe?: Probe; reservations: Map<string, Reservation>;
+  stopAt?: number; recoverAt?: number; closedLease?: Lease; probe?: Probe; handshakes?: Set<Socket>; reservations: Map<string, Reservation>;
 };
 
 export class WorkerManager extends EventEmitter {
@@ -56,6 +57,7 @@ export class WorkerManager extends EventEmitter {
     this.listener.listen(this.config.controlPort, '127.0.0.1');
     await once(this.listener, 'listening');
     this.recoverUntil = performance.now() + recoverMs;
+    for (const slot of this.slots) if (slot.lease) slot.recoverAt = performance.now() + workerRecoverMs;
     this.timer = setInterval(() => {
       if (this.ticking) return;
       this.ticking = true;
@@ -143,6 +145,7 @@ export class WorkerManager extends EventEmitter {
             (slot.pid !== undefined && slot.pid !== data.pid)) throw Error();
         pid = data.pid;
         sequence = data.reportSequence;
+        (slot.handshakes ??= new Set()).add(socket);
         const workerNonce = data.nonce;
         const target = slot;
         void this.probe(target).then(owner => {
@@ -167,6 +170,7 @@ export class WorkerManager extends EventEmitter {
         slot.pid = pid;
         slot.sequence = sequence;
         slot.control = control;
+        slot.handshakes?.delete(socket);
         registered = true;
         control.send('registered');
         return;
@@ -224,10 +228,11 @@ export class WorkerManager extends EventEmitter {
     });
     socket.once('close', () => {
       this.sockets.delete(socket);
+      slot?.handshakes?.delete(socket);
       if (slot?.control === control) {
         slot.control = undefined;
         slot.status = 'recovering';
-        slot.recoverAt = performance.now() + recoverMs;
+        slot.recoverAt = performance.now() + workerRecoverMs;
         this.invalidate(slot);
         this.publish();
       }
@@ -291,7 +296,7 @@ export class WorkerManager extends EventEmitter {
       (this.online(slot) && !slot.snapshot?.creatorAdmitted && slot.snapshot?.pending === 0 &&
           (slot.reportAt ?? 0) >= lease.creatorExpiry) ||
       (slot.status === 'starting' && now >= lease.launchDeadline) ||
-      (slot.status === 'recovering' && !slot.control && owner !== 'unknown' && owner.busy && !!owner.pid &&
+      (slot.status === 'recovering' && !slot.control && !slot.handshakes?.size && owner !== 'unknown' && owner.busy && !!owner.pid &&
         performance.now() >= Math.max(this.recoverUntil, slot.recoverAt ?? 0) && now >= lease.launchDeadline)
     )) this.closeSlot(slot);
     if (owner === 'unknown') return;

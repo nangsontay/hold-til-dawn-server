@@ -9,6 +9,7 @@ User=htd
 Group=htd
 WorkingDirectory=/opt/hold-til-dawn/multiplayer-server
 EnvironmentFile=/etc/hold-til-dawn/multiplayer.conf
+Environment=XDG_DATA_HOME=/tmp
 ExecStart=/opt/hold-til-dawn/node/bin/node dist/src/unit-worker.js %i
 TimeoutStopSec=4s
 NoNewPrivileges=true
