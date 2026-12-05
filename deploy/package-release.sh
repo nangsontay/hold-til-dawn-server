@@ -91,7 +91,7 @@ if [ "${PACKAGE_DESKTOP:-0}" = 1 ]; then
     mkdir -p "$bundle/clients/macOS" "$bundle/clients/Windows"
     "$godot" --headless --path "$project" --log-file "$work/client-import.log" --import
     "$godot" --headless --path "$project" --log-file "$work/macOS.log" \
-        --export-release 'Development macOS arm64' "$bundle/clients/macOS/Hold-til-Dawn.zip"
+        --export-release 'Development macOS universal' "$bundle/clients/macOS/Hold-til-Dawn.zip"
     "$godot" --headless --path "$project" --log-file "$work/windows.log" \
         --export-release 'Development Windows x86_64' "$bundle/clients/Windows/Hold-til-Dawn.exe"
     cp -R "$bundle/notices" "$bundle/clients/macOS/"
