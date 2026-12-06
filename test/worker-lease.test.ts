@@ -26,7 +26,7 @@ test('invalid worker leases are preserved and slots recover', () => {
       assert.equal(invalid.length, 1, 'Invalid lease should be moved aside');
       assert.equal(readFileSync(join(dir, invalid[0]), 'utf8'), content);
       assert.doesNotThrow(() => writeLease(config, 7778));
-      const lease = { roomId: 'room', generation: 'generation', name: 'name', launchDeadline: 1, creatorExpiry: 2 };
+      const lease = { roomId: 'room', generation: 'generation', name: 'name', creatorExpiry: 2 };
       writeLease(config, 7778, lease);
       assert.deepEqual(readLease(config, 7778), lease);
       assert.equal(statSync(path).mode & 0o777, 0o600);
@@ -45,7 +45,7 @@ test('recovery allows a worker to reconnect after a short stall', async () => {
     const key = join(dir, 'key');
     writeFileSync(key, 'a'.repeat(64), { mode: 0o600 });
     const config = readConfig({ WORKER_EXECUTABLE: process.execPath, WORKER_STATE_DIR: dir, ADMISSION_SECRET_FILE: key });
-    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', launchDeadline: 1, creatorExpiry: 2 });
+    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', creatorExpiry: 2 });
     const manager = new WorkerManager(config, async () => ({ busy: true, pid: 12345 }));
     const internal = manager as unknown as { listener: EventEmitter & { listen: () => void }; timer: NodeJS.Timeout; recoverUntil: number; slots: { stopAt?: number; recoverAt: number }[]; tickSlot: (slot: unknown) => Promise<void> };
     internal.listener.listen = () => { queueMicrotask(() => internal.listener.emit('listening')); };
@@ -64,7 +64,7 @@ test('an authenticated handshake protects a worker while ownership is checked', 
     const key = join(dir, 'key');
     writeFileSync(key, 'a'.repeat(64), { mode: 0o600 });
     const config = readConfig({ WORKER_EXECUTABLE: process.execPath, WORKER_STATE_DIR: dir, ADMISSION_SECRET_FILE: key });
-    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', launchDeadline: 1, creatorExpiry: 2 });
+    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', creatorExpiry: 2 });
     let finish!: (owner: { busy: boolean; pid: number }) => void;
     const manager = new WorkerManager(config, () => new Promise(resolve => { finish = resolve; }));
     const internal = manager as unknown as { accept: (socket: unknown) => void; recoverUntil: number; slots: { stopAt?: number }[]; tickSlot: (slot: unknown) => Promise<void> };
@@ -92,7 +92,7 @@ test('unregistered leased workers are closed after recovery grace', async () => 
     const key = join(dir, 'key');
     writeFileSync(key, 'a'.repeat(64), { mode: 0o600 });
     const config = readConfig({ WORKER_EXECUTABLE: process.execPath, WORKER_STATE_DIR: dir, ADMISSION_SECRET_FILE: key });
-    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', launchDeadline: 1, creatorExpiry: 2 });
+    writeLease(config, 7778, { roomId: 'room', generation: 'generation', name: 'name', creatorExpiry: 2 });
     const manager = new WorkerManager(config, async () => ({ busy: true, pid: 12345 }));
     const internal = manager as unknown as { slots: { stopAt?: number }[]; recoverUntil: number; tickSlot: (slot: unknown) => Promise<void> };
     internal.recoverUntil = performance.now() - 1;

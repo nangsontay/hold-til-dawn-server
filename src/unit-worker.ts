@@ -6,7 +6,7 @@ try {
   if (!ports.includes(port)) throw Error();
   const config = readConfig();
   const lease = readLease(config, port);
-  if (!lease || Date.now() >= lease.launchDeadline || !process.execve) throw Error();
+  if (!lease || !process.execve) throw Error();
   const { args, env } = workerCommand(config, port, lease);
   process.execve(config.workerExecutable, [config.workerExecutable, ...args], env);
 } catch {

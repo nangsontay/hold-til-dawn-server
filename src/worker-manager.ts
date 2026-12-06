@@ -10,7 +10,6 @@ import { type Lease, type Owner, ownership, readLease, startWorker, stopWorker, 
 
 const recoverMs = 2000;
 const workerRecoverMs = 7000;
-const startupMs = 6000;
 const requestMs = 2000;
 const states = ['waiting', 'playing', 'timeout', 'result'];
 const reservationCodes = new Set([
@@ -295,9 +294,8 @@ export class WorkerManager extends EventEmitter {
     if (lease && slot.stopAt === undefined && (
       (this.online(slot) && !slot.snapshot?.creatorAdmitted && slot.snapshot?.pending === 0 &&
           (slot.reportAt ?? 0) >= lease.creatorExpiry) ||
-      (slot.status === 'starting' && now >= lease.launchDeadline) ||
       (slot.status === 'recovering' && !slot.control && !slot.handshakes?.size && owner !== 'unknown' && owner.busy && !!owner.pid &&
-        performance.now() >= Math.max(this.recoverUntil, slot.recoverAt ?? 0) && now >= lease.launchDeadline)
+        performance.now() >= Math.max(this.recoverUntil, slot.recoverAt ?? 0))
     )) this.closeSlot(slot);
     if (owner === 'unknown') return;
     if (slot.status === 'free') {
@@ -309,8 +307,9 @@ export class WorkerManager extends EventEmitter {
         if (slot.probe) slot.probe.result = 'unknown';
       });
     }
+    // A launching worker has no time limit: its slot is released only after the launch is cancelled.
     if (owner.busy || performance.now() < this.recoverUntil ||
-        (lease && !slot.pid && now < lease.launchDeadline)) return;
+        (slot.status === 'starting' && slot.stopAt === undefined)) return;
     if (slot.control && !slot.control.socket.destroyed) return;
     const portFree = await udpIsFree(slot.port);
     if (slot.lease !== lease || slot.control && !slot.control.socket.destroyed) return;
@@ -375,9 +374,9 @@ export class WorkerManager extends EventEmitter {
     if (!op.slot && creator) {
       const slot = this.slots.find(item => item.status === 'free');
       if (!slot) return { code: 'server_full' };
-      const launchDeadline = Date.now() + startupMs;
-      const lease = { roomId: randomUUID(), generation: randomUUID(), name: op.name, launchDeadline,
-        creatorExpiry: launchDeadline };
+      // The creator expiry starts once the worker is online; launching has no time limit.
+      const lease = { roomId: randomUUID(), generation: randomUUID(), name: op.name,
+        creatorExpiry: Number.MAX_SAFE_INTEGER };
       writeLease(this.config, slot.port, lease);
       console.log('Worker allocated room=%s generation=%s udp=%d', lease.roomId, lease.generation, slot.port);
       slot.status = 'starting';
@@ -391,7 +390,7 @@ export class WorkerManager extends EventEmitter {
       };
       try {
         startWorker(this.config, slot.port, lease, failed);
-        while (slot.lease === lease && !this.online(slot) && slot.stopAt === undefined && Date.now() < launchDeadline) {
+        while (slot.lease === lease && !this.online(slot) && slot.stopAt === undefined) {
           await sleep(20);
         }
       } catch {

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { type Config, type Port, integer, isObject, token } from './config.js';
 
-export type Lease = { roomId: string; generation: string; name: string; launchDeadline: number; creatorExpiry: number };
+export type Lease = { roomId: string; generation: string; name: string; creatorExpiry: number };
 export type Owner = { busy: boolean; pid?: number } | 'unknown';
 
 const leasePath = (config: Config, port: Port) => join(config.stateDir, `worker-${port}.json`);
@@ -25,13 +25,12 @@ export function readLease(config: Config, port: Port): Lease | undefined {
   let data: unknown;
   try { data = JSON.parse(raw); } catch { /* Invalid content is preserved below. */ }
   if (!isObject(data) || !token(data.roomId) || !token(data.generation) ||
-      typeof data.name !== 'string' || !integer(data.launchDeadline, 1) || !integer(data.creatorExpiry, 1)) {
+      typeof data.name !== 'string' || !integer(data.creatorExpiry, 1)) {
     renameSync(leasePath(config, port), `${leasePath(config, port)}.invalid-${Date.now()}-${randomUUID()}`);
     console.warn('Invalid worker lease for port %d; moved aside', port);
     return;
   }
-  return { roomId: data.roomId, generation: data.generation, name: data.name,
-    launchDeadline: data.launchDeadline, creatorExpiry: data.creatorExpiry };
+  return { roomId: data.roomId, generation: data.generation, name: data.name, creatorExpiry: data.creatorExpiry };
 }
 
 export function writeLease(config: Config, port: Port, lease?: Lease) {

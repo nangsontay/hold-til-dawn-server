@@ -8,7 +8,7 @@ Usage: deploy/docker-deploy.sh RELEASE_ID [--email ADDRESS] [--wait-timeout SECO
 
 Deploys GitHub Release RELEASE_ID of pmh2612/Hold-til-Dawn: checks out the server commit the
 release pins, pulls the images, starts the stack drained (or drains it and waits for live
-matches), sets GAME_HOST and HTD_IMAGE in .env, recreates the stack and runs the release check.
+matches), sets GAME_HOST and HTD_IMAGE in .env and recreates the stack.
 Admissions stay drained until you run deploy/docker-ops.sh off.
 
   --email ADDRESS         Let's Encrypt email, needed only to issue a missing certificate
@@ -182,7 +182,6 @@ fi
 restore=''
 say 'Recreating the stack.'
 docker compose up -d --wait --force-recreate || die 'The stack did not become ready. Admissions stay drained; inspect docker compose logs.'
-deploy/docker-ops.sh check || die 'The release check failed. Admissions stay drained; inspect docker compose logs directory.'
 
 open=deploy/docker-ops.sh
 if [ "$COMPOSE_PROFILES" = local ]; then

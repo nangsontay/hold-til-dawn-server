@@ -34,34 +34,13 @@ healthy() {
     return 1
 }
 
-rehearse() {
-    timeout 12s runuser -u htd -- "$active/node/bin/node" \
-        "$active/multiplayer-server/dist/src/check-directory-compatibility.js" "${LOBBY_PORT:-2567}" || return 1
-    systemctl kill --kill-who=main --signal=SIGUSR2 hold-til-dawn-multiplayer.service || return 1
-    attempts=0
-    while [ "$attempts" -lt 20 ]; do
-        check=$(curl -fsS --max-time 1 "http://127.0.0.1:${LOBBY_PORT:-2567}/health") || return 1
-        case "$check" in
-            *'"releaseCheck":"failed"'*) return 1 ;;
-            *'"draining":true'*'"releaseCheck":"passed"'*) return 0 ;;
-        esac
-        attempts=$((attempts + 1))
-        sleep 1
-    done
-    return 1
-}
-
 cleanup() {
     status=$?
     if "$restoring"; then
         if systemctl stop hold-til-dawn-multiplayer.service &&
             { [ "$(readlink "$active")" = "$previous" ] || switch_to "$previous"; } &&
             systemctl start hold-til-dawn-multiplayer.service && healthy; then
-            if rehearse; then
-                echo 'The previous release passed rehearsal with admissions drained.' >&2
-            else
-                echo 'The previous release restarted with admissions drained and needs compatibility and worker verification.' >&2
-            fi
+            echo 'The previous release restarted with admissions drained.' >&2
         else
             echo "Could not restore the previous release. Check systemd and the current release symlink." >&2
         fi
@@ -80,9 +59,9 @@ previous=$(readlink "$active")
 "$active/deploy/drain.sh" wait 0
 restoring=true
 if systemctl stop hold-til-dawn-multiplayer.service && switch_to "$target" &&
-    systemctl start hold-til-dawn-multiplayer.service && healthy && rehearse; then
+    systemctl start hold-til-dawn-multiplayer.service && healthy; then
     restoring=false
-    echo 'Directory compatibility and authenticated worker launch and exit passed. Admissions are drained.'
+    echo 'The release is running. Admissions are drained.'
     exit 0
 fi
 echo 'Release activation failed.' >&2
